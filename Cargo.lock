@@ -558,6 +558,7 @@ dependencies = [
  "anyhow",
  "core-foundation",
  "filetime",
+ "glob",
  "hex",
  "ignore",
  "jobserver",

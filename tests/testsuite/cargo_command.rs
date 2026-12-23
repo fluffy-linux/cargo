@@ -109,6 +109,25 @@ fn list_command_looks_at_path() {
     );
 }
 
+#[cfg(unix)]
+#[cargo_test]
+fn list_command_looks_at_wildcard_path() {
+    let proj = project()
+        .executable(Path::new("packages/one/bin").join("cargo-1"), "")
+        .build();
+
+    let mut path = path();
+    path.push(proj.root().join("packages/*/bin"));
+    let path = env::join_paths(path.iter()).unwrap();
+    let output = cargo_process("-v --list").env("PATH", &path).run();
+    let output = str::from_utf8(&output.stdout).unwrap();
+    assert!(
+        output.contains("\n    1                   "),
+        "missing 1: {}",
+        output
+    );
+}
+
 #[cfg(windows)]
 #[cargo_test]
 fn list_command_looks_at_path_case_mismatch() {

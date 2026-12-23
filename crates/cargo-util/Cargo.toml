@@ -10,6 +10,7 @@ description = "Miscellaneous support code used by Cargo."
 [dependencies]
 anyhow.workspace = true
 filetime.workspace = true
+glob.workspace = true
 hex.workspace = true
 ignore.workspace = true
 portable-atomic.workspace = true

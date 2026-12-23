@@ -73,6 +73,25 @@ pub fn dylib_path() -> Vec<PathBuf> {
     }
 }
 
+/// Splits a search list such as `PATH` into its directories.
+///
+/// An entry with a wildcard (`/sw/*/bin`) is each directory that it matches,
+/// in alphabetical order, as Fluffy's `execvp` searches it.
+pub fn split_search_path(list: &OsStr) -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    for entry in env::split_paths(list) {
+        match entry.to_str() {
+            Some(pattern) if pattern.contains(['*', '?', '[']) => {
+                if let Ok(matches) = glob::glob(pattern) {
+                    dirs.extend(matches.flatten().filter(|dir| dir.is_dir()));
+                }
+            }
+            _ => dirs.push(entry),
+        }
+    }
+    dirs
+}
+
 /// Normalize a path, removing things like `.` and `..`.
 ///
 /// CAUTION: This does not resolve symlinks (unlike
@@ -122,7 +141,7 @@ pub fn normalize_path(path: &Path) -> PathBuf {
 pub fn resolve_executable(exec: &Path) -> Result<PathBuf> {
     if exec.components().count() == 1 {
         let paths = env::var_os("PATH").ok_or_else(|| anyhow::format_err!("no PATH"))?;
-        let candidates = env::split_paths(&paths).flat_map(|path| {
+        let candidates = split_search_path(&paths).into_iter().flat_map(|path| {
             let candidate = path.join(&exec);
             let with_exe = if env::consts::EXE_EXTENSION.is_empty() {
                 None
@@ -885,8 +904,37 @@ fn exclude_from_time_machine_and_cloud_sync(path: &Path) {
 mod tests {
     use super::join_paths;
     use super::normalize_path;
+    use super::split_search_path;
     use super::write;
     use super::write_atomic;
+
+    #[test]
+    fn split_search_path_expands_wildcards() {
+        let tmpdir = tempfile::tempdir().unwrap();
+        let root = tmpdir.path();
+        for dir in ["b/bin", "a/bin", "c/lib", "last"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        std::fs::create_dir(root.join("d")).unwrap();
+        write(root.join("d/bin"), "not a directory").unwrap();
+
+        let list = std::env::join_paths([
+            root.join("missing"),
+            root.join("*/bin"),
+            root.join("no-match-*"),
+            root.join("last"),
+        ])
+        .unwrap();
+        assert_eq!(
+            split_search_path(&list),
+            [
+                root.join("missing"),
+                root.join("a/bin"),
+                root.join("b/bin"),
+                root.join("last"),
+            ]
+        );
+    }
 
     #[test]
     fn test_normalize_path() {
